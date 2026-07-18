@@ -8,6 +8,7 @@ What it does:
 - fetches the page HTML from the server side
 - extracts unique clickable links from clickable `href` elements
 - writes the results to `link.csv` with `url`, `tag`, and `attribute` columns
+- can export `course.csv` from `link.csv` with `link`, `title`, `date`, and `time` columns
 - lets you copy the extracted URLs or download the same CSV
 
 To run it locally on Windows, double-click `run-local.bat` or run:
@@ -19,3 +20,11 @@ python server.py
 Then open `http://127.0.0.1:3000/`.
 
 Note: the National Training Week page uses a server API behind the scenes, so the app now includes the page's clickable course links and saves them directly into `F:\codex\108\link.csv`.
+
+To build the course summary CSV from the existing link list, run:
+
+```bat
+python server.py --export-courses
+```
+
+That writes `F:\codex\108\course.csv`.

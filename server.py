@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import argparse
+import calendar
 import csv
 import html
 import time
+from datetime import datetime
 from dataclasses import dataclass
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from html.parser import HTMLParser
@@ -17,11 +20,13 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parent
 INDEX_PATH = ROOT / "index.html"
 LINK_CSV_PATH = ROOT / "link.csv"
+COURSE_CSV_PATH = ROOT / "course.csv"
 HOST = "127.0.0.1"
 PORT = 3000
 DEFAULT_URL = "https://www.nationaltrainingweek.gov.my/courseList"
 NTW_HOST_SUFFIX = "nationaltrainingweek.gov.my"
 NTW_COURSE_LIST_API = "https://www.nationaltrainingweek.gov.my/api/api/v1/homeCourseCount"
+NTW_COURSE_SHOW_API = "https://www.nationaltrainingweek.gov.my/api/api/v1/homeCourseShow"
 REQUEST_TIMEOUT = 20
 MAX_BYTES = 5 * 1024 * 1024
 NTW_PAGE_MAX_WORKERS = 4
@@ -102,6 +107,189 @@ def _write_links_csv(link_rows: list[dict]) -> None:
         writer.writeheader()
         for row in link_rows:
             writer.writerow({field: row.get(field, "") for field in writer.fieldnames})
+
+
+def _write_courses_csv(course_rows: list[dict]) -> None:
+    with COURSE_CSV_PATH.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=("link", "title", "date", "time"))
+        writer.writeheader()
+        for row in course_rows:
+            writer.writerow({field: row.get(field, "") for field in writer.fieldnames})
+
+
+def _normalize_whitespace(value: object) -> str:
+    return " ".join(str(value).split()).strip()
+
+
+def _extract_course_id(page_url: str) -> str:
+    parsed = urlsplit(page_url)
+    query = parse_qs(parsed.query)
+    for key in ("courseId", "courseid", "id"):
+        values = query.get(key)
+        if values and values[0].strip():
+            return values[0].strip()
+    return ""
+
+
+def _format_ntw_date(date_value: str | None) -> str:
+    if not date_value:
+        return ""
+
+    try:
+        parsed = datetime.fromisoformat(str(date_value).strip())
+    except ValueError:
+        return _normalize_whitespace(date_value)
+
+    return f"{parsed.day} {calendar.month_abbr[parsed.month]} {parsed.year}"
+
+
+def _format_ntw_time(time_value: str | None) -> str:
+    if not time_value:
+        return ""
+
+    try:
+        parsed = datetime.strptime(str(time_value).strip(), "%H:%M:%S")
+    except ValueError:
+        return _normalize_whitespace(time_value)
+
+    hour = parsed.hour % 12 or 12
+    suffix = "AM" if parsed.hour < 12 else "PM"
+    return f"{hour}:{parsed.minute:02d} {suffix}"
+
+
+def _format_ntw_date_range(start_date: str | None, end_date: str | None) -> str:
+    start_text = _format_ntw_date(start_date)
+    end_text = _format_ntw_date(end_date)
+
+    if start_text and end_text:
+        return f"{start_text} - {end_text}"
+
+    return start_text or end_text
+
+
+def _dedupe_preserve_order(values: list[str]) -> list[str]:
+    seen: set[str] = set()
+    ordered: list[str] = []
+
+    for value in values:
+        normalized = _normalize_whitespace(value)
+        if not normalized or normalized in seen:
+            continue
+        seen.add(normalized)
+        ordered.append(normalized)
+
+    return ordered
+
+
+def _extract_ntw_course_row(link_url: str, course: dict | None) -> dict:
+    if not course:
+        return {"link": link_url, "title": "", "date": "", "time": ""}
+
+    title = _normalize_whitespace(course.get("courseName", ""))
+    sessions = course.get("courseSessions") or []
+    session_dates: list[str] = []
+    session_times: list[str] = []
+
+    for session in sessions:
+        if not isinstance(session, dict):
+            continue
+
+        date_text = _format_ntw_date_range(session.get("startDate"), session.get("endDate"))
+        if date_text:
+            session_dates.append(date_text)
+
+        schedule_time = _format_ntw_time(session.get("scheduleTime"))
+        duration = session.get("duration")
+        if schedule_time:
+            time_text = f"Tempoh : {schedule_time}"
+            if duration not in (None, ""):
+                time_text += f" | {duration} Jam"
+            session_times.append(time_text)
+
+    if not session_dates:
+        fallback_date = _format_ntw_date_range(course.get("trainingStartDate"), course.get("trainingEndDate"))
+        if fallback_date:
+            session_dates.append(fallback_date)
+
+    return {
+        "link": link_url,
+        "title": title,
+        "date": "; ".join(_dedupe_preserve_order(session_dates)),
+        "time": "; ".join(_dedupe_preserve_order(session_times)),
+    }
+
+
+def _first_ntw_course(response: dict) -> dict | None:
+    courses = response.get("data", {}).get("data", {}).get("courses", [])
+
+    if isinstance(courses, list):
+        return courses[0] if courses else None
+
+    if isinstance(courses, dict):
+        return courses
+
+    return None
+
+
+def _fetch_ntw_course_show(course_id: str) -> dict:
+    payload = {"provider": "jobseekers", "id": str(course_id)}
+    return _post_json_with_retry(NTW_COURSE_SHOW_API, payload)
+
+
+def _read_link_rows() -> list[dict]:
+    with LINK_CSV_PATH.open("r", newline="", encoding="utf-8") as handle:
+        return list(csv.DictReader(handle))
+
+
+def export_course_csv_from_link_csv() -> None:
+    link_rows = _read_link_rows()
+    course_rows: list[dict | None] = [None] * len(link_rows)
+    indexed_ids: dict[str, list[tuple[int, str]]] = {}
+
+    for index, row in enumerate(link_rows):
+        link_url = _normalize_whitespace(row.get("url", ""))
+        course_id = _extract_course_id(link_url)
+
+        if not course_id:
+            course_rows[index] = {"link": link_url, "title": "", "date": "", "time": ""}
+            continue
+
+        indexed_ids.setdefault(course_id, []).append((index, link_url))
+
+    if indexed_ids:
+        max_workers = min(NTW_PAGE_MAX_WORKERS, len(indexed_ids))
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = {
+                executor.submit(_fetch_ntw_course_show, course_id): course_id
+                for course_id in indexed_ids
+            }
+
+            for future in as_completed(futures):
+                course_id = futures[future]
+                link_refs = indexed_ids.get(course_id, [])
+
+                try:
+                    payload = future.result()
+                    course = _first_ntw_course(payload)
+                    row_template = _extract_ntw_course_row(link_refs[0][1], course) if link_refs else {"link": "", "title": "", "date": "", "time": ""}
+                except Exception:
+                    row_template = {"link": link_refs[0][1] if link_refs else "", "title": "", "date": "", "time": ""}
+
+                for index, link_url in link_refs:
+                    course_rows[index] = {
+                        "link": link_url,
+                        "title": row_template.get("title", ""),
+                        "date": row_template.get("date", ""),
+                        "time": row_template.get("time", ""),
+                    }
+
+    for index, row in enumerate(course_rows):
+        if row is None:
+            link_url = _normalize_whitespace(link_rows[index].get("url", ""))
+            course_rows[index] = {"link": link_url, "title": "", "date": "", "time": ""}
+
+    _write_courses_csv([row for row in course_rows if row is not None])
+    print(f"Wrote {len(link_rows)} rows to {COURSE_CSV_PATH}")
 
 
 def _decode_body(body: bytes, headers) -> str:
@@ -449,5 +637,21 @@ def main() -> None:
         server.server_close()
 
 
-if __name__ == "__main__":
+def cli() -> None:
+    parser = argparse.ArgumentParser(description="Run the link extractor server or export course.csv from link.csv.")
+    parser.add_argument(
+        "--export-courses",
+        action="store_true",
+        help="Read link.csv, fetch course details, and write course.csv.",
+    )
+    args = parser.parse_args()
+
+    if args.export_courses:
+        export_course_csv_from_link_csv()
+        return
+
     main()
+
+
+if __name__ == "__main__":
+    cli()
