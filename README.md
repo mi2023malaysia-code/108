@@ -1,6 +1,14 @@
 # 108
 
-Minimal hello-world web app with a tiny Python server.
+Clickable link extractor web app with a tiny Python server.
+
+What it does:
+
+- loads `https://www.nationaltrainingweek.gov.my/courseList` by default
+- fetches the page HTML from the server side
+- extracts unique clickable links from clickable `href` elements
+- writes the results to `link.csv` with `url`, `tag`, and `attribute` columns
+- lets you copy the extracted URLs or download the same CSV
 
 To run it locally on Windows, double-click `run-local.bat` or run:
 
@@ -9,3 +17,5 @@ python server.py
 ```
 
 Then open `http://127.0.0.1:3000/`.
+
+Note: the National Training Week page uses a server API behind the scenes, so the app now includes the page's clickable course links and saves them directly into `F:\codex\108\link.csv`.
