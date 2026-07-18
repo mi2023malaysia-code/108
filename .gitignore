@@ -1,0 +1,7 @@
+﻿.env
+node_modules/
+.vercel
+*.log
+data/assessments-runtime.json
+.DS_Store
+Thumbs.db
