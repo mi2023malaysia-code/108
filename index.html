@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hello World</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg-start: #09111f;
+        --bg-end: #17233d;
+        --card: rgba(8, 15, 28, 0.72);
+        --card-border: rgba(255, 255, 255, 0.14);
+        --text: #f8fafc;
+        --muted: #cbd5e1;
+        --accent: #fbbf24;
+        --accent-2: #f97316;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+
+      body {
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        color: var(--text);
+        font-family: Georgia, "Times New Roman", serif;
+        background:
+          radial-gradient(circle at top left, rgba(251, 191, 36, 0.28), transparent 35%),
+          radial-gradient(circle at bottom right, rgba(249, 115, 22, 0.22), transparent 30%),
+          linear-gradient(135deg, var(--bg-start), var(--bg-end));
+      }
+
+      body::before,
+      body::after {
+        content: "";
+        position: absolute;
+        inset: auto;
+        border-radius: 999px;
+        filter: blur(48px);
+        opacity: 0.45;
+        pointer-events: none;
+      }
+
+      body::before {
+        width: 18rem;
+        height: 18rem;
+        top: -5rem;
+        left: -4rem;
+        background: rgba(251, 191, 36, 0.32);
+      }
+
+      body::after {
+        width: 22rem;
+        height: 22rem;
+        right: -6rem;
+        bottom: -7rem;
+        background: rgba(249, 115, 22, 0.24);
+      }
+
+      .card {
+        position: relative;
+        width: min(92vw, 44rem);
+        padding: clamp(2rem, 5vw, 3.5rem);
+        border: 1px solid var(--card-border);
+        border-radius: 28px;
+        background: linear-gradient(180deg, rgba(15, 23, 42, 0.8), rgba(8, 15, 28, 0.68));
+        box-shadow:
+          0 30px 80px rgba(0, 0, 0, 0.38),
+          inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        backdrop-filter: blur(18px);
+      }
+
+      .eyebrow {
+        margin: 0 0 0.75rem;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.28em;
+        font: 600 0.78rem/1.2 "Trebuchet MS", "Segoe UI", sans-serif;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(3.2rem, 12vw, 7rem);
+        line-height: 0.9;
+        letter-spacing: -0.06em;
+      }
+
+      .accent {
+        display: inline-block;
+        background: linear-gradient(90deg, var(--accent), var(--accent-2));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+
+      p {
+        margin: 1rem 0 0;
+        max-width: 34rem;
+        color: var(--muted);
+        font: 400 1rem/1.6 "Segoe UI", sans-serif;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.85rem;
+        margin-top: 1.75rem;
+      }
+
+      button {
+        border: 0;
+        border-radius: 999px;
+        padding: 0.9rem 1.25rem;
+        color: #111827;
+        background: linear-gradient(90deg, var(--accent), #fde68a);
+        font: 700 0.95rem/1 "Segoe UI", sans-serif;
+        cursor: pointer;
+        box-shadow: 0 12px 28px rgba(251, 191, 36, 0.24);
+        transition: transform 150ms ease, box-shadow 150ms ease;
+      }
+
+      button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 16px 30px rgba(251, 191, 36, 0.3);
+      }
+
+      button:active {
+        transform: translateY(1px);
+      }
+
+      .status {
+        margin-top: 1rem;
+        padding: 0.95rem 1rem;
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.06);
+        color: #e2e8f0;
+        font: 500 0.95rem/1.5 "SFMono-Regular", Consolas, monospace;
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .card {
+          animation: float 7s ease-in-out infinite;
+        }
+      }
+
+      @keyframes float {
+        0%,
+        100% {
+          transform: translateY(0);
+        }
+        50% {
+          transform: translateY(-8px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card" aria-labelledby="greeting">
+      <p class="eyebrow">Minimal web app</p>
+      <h1 id="greeting"><span class="accent">Hello world</span></h1>
+      <p>
+        A tiny starter page with a bit of polish, a tiny bit of motion, and one clear message.
+      </p>
+      <div class="actions">
+        <button id="wave-button" type="button">Ask server</button>
+      </div>
+      <div class="status" id="status">Waiting for the server...</div>
+    </main>
+
+    <script>
+      const greeting = document.getElementById("greeting");
+      const status = document.getElementById("status");
+      const waveButton = document.getElementById("wave-button");
+
+      async function askServer() {
+        status.textContent = "Contacting the server...";
+
+        try {
+          const response = await fetch("/api/hello", { cache: "no-store" });
+          const data = await response.json();
+          greeting.innerHTML = `<span class="accent">${data.message}</span>`;
+          status.textContent = `Server responded at ${new Date(data.servedAt).toLocaleTimeString()}.`;
+        } catch (error) {
+          greeting.innerHTML = '<span class="accent">Hello world</span>';
+          status.textContent = "Server unavailable. Start run-local.bat and try again.";
+        }
+      }
+
+      waveButton.addEventListener("click", askServer);
+      askServer();
+    </script>
+  </body>
+</html>
