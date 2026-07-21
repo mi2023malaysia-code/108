@@ -1,0 +1,11 @@
+{
+  "name": "ntw-crawler",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Web app for crawling and extracting NTW Malaysia course data",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/crawler.test.js"
+  }
+}

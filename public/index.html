@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NTW Crawl Studio</title>
+    <meta
+      name="description"
+      content="Crawl and extract NTW Malaysia course listings into clean JSON and CSV."
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="backdrop backdrop-a"></div>
+    <div class="backdrop backdrop-b"></div>
+    <main class="page">
+      <section class="hero card">
+        <div class="eyebrow">NTW Malaysia crawler</div>
+        <h1>Turn the public course list into structured data.</h1>
+        <p class="lede">
+          Start from the NTW course list, follow detail links, and extract the fields into
+          clean JSON or CSV. The crawler is tuned for the current public page patterns, with
+          fallback heuristics for script-driven pages.
+        </p>
+        <div class="hero-metrics">
+          <div>
+            <span>Default source</span>
+            <strong>nationaltrainingweek.gov.my/courselist</strong>
+          </div>
+          <div>
+            <span>Output</span>
+            <strong>JSON + CSV</strong>
+          </div>
+          <div>
+            <span>Mode</span>
+            <strong>Server-side crawl</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="layout">
+        <aside class="card control-panel">
+          <h2>Crawl settings</h2>
+          <form id="crawl-form">
+            <label>
+              Start URL
+              <input
+                id="url"
+                name="url"
+                type="url"
+                value="https://www.nationaltrainingweek.gov.my/courselist"
+                placeholder="https://www.nationaltrainingweek.gov.my/courselist"
+                required
+              />
+            </label>
+            <div class="field-grid">
+              <label>
+                Listing pages
+                <input id="maxListingPages" name="maxListingPages" type="number" min="1" max="10" value="3" />
+              </label>
+              <label>
+                Courses
+                <input id="maxCourses" name="maxCourses" type="number" min="1" max="100" value="25" />
+              </label>
+            </div>
+            <button class="primary" type="submit" id="crawl-btn">Run crawl</button>
+          </form>
+          <div class="panel-note">
+            If the portal only exposes course IDs in client-rendered data, the crawler will still
+            try to derive detail URLs from embedded scripts and link attributes.
+          </div>
+        </aside>
+
+        <section class="card results-panel">
+          <div class="results-header">
+            <div>
+              <h2>Results</h2>
+              <p id="status" class="status">Waiting for a crawl.</p>
+            </div>
+            <div class="actions">
+              <button id="download-json" class="ghost" type="button" disabled>Download JSON</button>
+              <button id="download-csv" class="ghost" type="button" disabled>Download CSV</button>
+            </div>
+          </div>
+
+          <div id="summary" class="summary-grid"></div>
+          <div id="warnings" class="warnings"></div>
+          <div id="cards" class="cards"></div>
+
+          <details class="raw-wrap">
+            <summary>Raw payload</summary>
+            <pre id="raw"></pre>
+          </details>
+        </section>
+      </section>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>
