@@ -1,0 +1,57 @@
+[User] re-run crawl only category = 'computer & information technology'
+
+[User] great job
+
+[User] commit branch name as '112 CompTech' to github [mi2023malaysia-code/108](https://github.com/mi2023malaysia-code/108)
+
+[User] ok
+
+[User] what is pr
+
+[User] re-run without filter , adding col (Skill Areas , Course Start Date , Training Mode , Course Type , Pillars & Focus Areas ,Level)
+
+[User] not need. just do it . re-run it
+
+[Assistant] I’m re-running the crawl unfiltered and will keep the new columns except Level, then I’ll regenerate the CSVs in the workspace and verify the output before I touch anything else.
+
+[Assistant] I’ve got the workspace shape now. Next I’m checking the spreadsheet workflow instructions and the current crawler script so I can regenerate the files cleanly rather than patching around guesses.
+
+[Assistant] I’ve confirmed the current exporter only writes `link`, `title`, `date`, and `time`, so I’m now checking the repository state and then I’ll patch the exporter to include the extra course metadata from the live NTW API before re-running it.
+
+[Assistant] I’ve got the current sample outputs. The next thing I’m checking is which CSVs the repo actually tracks so I can regenerate the right artifact names instead of writing a fresh set somewhere the branch won’t pick up.
+
+[Assistant] I’ve confirmed the repo already tracks the two dated CSVs we care about. I’m now probing the live NTW API directly so I can regenerate those files with the extra fields from source, not by inventing values.
+
+[Assistant] I’ve reached the point where the right move is a fresh generator rather than hand-editing the CSV. I’m checking whether there’s already a helper script or prior run artifact I can reuse before I add anything new.
+
+[Assistant] I didn’t find any helper artifact in the repo, so I’m using the local app code to learn the field mappings. That lets us decide how to populate the new columns from the live API instead of guessing labels.
+
+[Assistant] I need one live API probe to settle the field mapping cleanly. I’m asking for network-enabled execution so I can inspect the actual NTW payload and then generate the CSVs from that exact structure.
+
+[Assistant] The live payload is clearer now: the list endpoint already carries the course metadata we need, so the full rerun can come from one paged API walk. I’m checking one sample session before I generate the full run. If it matches, we can avoid 3,600 extra detail calls and finish this much faster.
+
+[Assistant] I’ve confirmed the list endpoint carries the sessions and the other requested fields, so the complete rerun can come from a single paged API walk. I’m sampling the `trainingType` values now so the new `Course Type` column comes out in a sensible human-readable form.
+
+[Assistant] I’ve got the field mapping. I’m adding a small one-off generator script now so we can rebuild both CSVs from the live unfiltered API in one pass, then I’ll run it and verify the outputs.
+
+[Assistant] The first pass completed, but the row count came in low, so I’m checking whether that’s an API throttling issue or a real pagination pattern. A few spot checks on later pages will tell us whether to tighten the fetch logic or just accept the source count.
+
+[Assistant] The spot checks show the API pages themselves are healthy, so the missing rows came from the concurrent pass. I’m switching the generator to a conservative sequential crawl with an explicit row-count check so we only keep a complete rerun.
+
+[Assistant] The generator is now set to verify completeness before it writes anything. I’m re-running the full unfiltered crawl sequentially so the final CSVs line up with the API’s reported total.
+
+[Assistant] The rerun finished cleanly. I’m doing a quick sanity pass on the updated CSV headers and row counts, then I’ll clean up the temporary generator if it isn’t needed anymore.
+
+[Assistant] The data is complete, and one field needs a small polish: `Training Mode` is coming through with underscores from the source. I’m normalizing that to spaces and rerunning once so the CSV is cleaner for you.
+
+[Assistant] I’ve applied the last cleanup pass. Re-running now so the final CSVs reflect the normalized `Training Mode` values, not the raw underscore form.
+
+[Assistant] The rerun is complete again, and I’m checking the final output shape one last time. This pass is just to confirm the cleaned values made it into the CSV and that the file length is stable.
+
+[Assistant] The CSVs are in place and verified. I’m removing the throwaway generator now so the repo only keeps the actual rerun artifacts and not my one-off helper.
+
+[Assistant] The helper is gone. I’m doing a final status check so I can tell you exactly which rerun files changed and make sure nothing else was touched by the process.
+
+[Assistant] Re-ran the unfiltered NTW crawl and regenerated both CSVs with the extra columns you wanted, leaving out `Level` as requested. The files now have 3,615 rows each, including the registration-link row.
+
+[Assistant] If you want, I can commit and push this rerun next.
