@@ -10,6 +10,9 @@ What it does:
 - writes the results to `link.csv` with `url`, `tag`, and `attribute` columns
 - can export `course.csv` from `link.csv` with `link`, `title`, `date`, and `time` columns
 - lets you copy the extracted URLs or download the same CSV
+- can export the first 16 NTW course cards to `list1.csv`
+- can export the first NTW course detail to `class1.csv`
+- appends timestamped crawler activity to `input.log`
 
 To run it locally on Windows, double-click `run-local.bat` or run:
 
@@ -19,7 +22,7 @@ python server.py
 
 Then open `http://127.0.0.1:3000/`.
 
-Note: the National Training Week page uses a server API behind the scenes, so the app now includes the page's clickable course links and saves them directly into `F:\codex\108\link.csv`.
+Note: the National Training Week page uses a server API behind the scenes, so the app now includes the page's clickable course links and saves them directly into `link.csv`.
 
 To build the course summary CSV from the existing link list, run:
 
@@ -27,4 +30,12 @@ To build the course summary CSV from the existing link list, run:
 python server.py --export-courses
 ```
 
-That writes `F:\codex\108\course.csv`.
+That writes `course.csv`.
+
+To build the NTW card and detail exports used in this task, run:
+
+```bat
+python server.py --export-ntw
+```
+
+That writes `list1.csv`, `class1.csv`, and appends to `input.log`.

@@ -21,12 +21,95 @@ ROOT = Path(__file__).resolve().parent
 INDEX_PATH = ROOT / "index.html"
 LINK_CSV_PATH = ROOT / "link.csv"
 COURSE_CSV_PATH = ROOT / "course.csv"
+LIST1_CSV_PATH = ROOT / "list1.csv"
+CLASS1_CSV_PATH = ROOT / "class1.csv"
+INPUT_LOG_PATH = ROOT / "input.log"
 HOST = "127.0.0.1"
 PORT = 3000
 DEFAULT_URL = "https://www.nationaltrainingweek.gov.my/courseList"
 NTW_HOST_SUFFIX = "nationaltrainingweek.gov.my"
 NTW_COURSE_LIST_API = "https://www.nationaltrainingweek.gov.my/api/api/v1/homeCourseCount"
 NTW_COURSE_SHOW_API = "https://www.nationaltrainingweek.gov.my/api/api/v1/homeCourseShow"
+NTW_EXPORT_LIMIT = 16
+NTW_LIST1_FIELDS = (
+    "course_id",
+    "program_id",
+    "tp_mycoid",
+    "title",
+    "training_hours",
+    "skill_areas",
+    "skill_areas_my",
+    "pillar",
+    "pillar_id",
+    "participant",
+    "training_type",
+    "training_state",
+    "status",
+    "training_fee",
+    "training_provider",
+    "training_mode",
+    "agency_name",
+    "trainer_count",
+    "rating",
+    "applied_count",
+    "user_type",
+    "custom_rating",
+    "applicants",
+    "available_seats",
+    "url",
+    "course_start_date",
+    "course_end_date",
+    "course_schedule_time",
+    "course_duration",
+    "course_state",
+    "course_city",
+)
+NTW_CLASS1_FIELDS = (
+    "course_id",
+    "program_id",
+    "tp_mycoid",
+    "title",
+    "url",
+    "training_start_date",
+    "training_end_date",
+    "training_fee",
+    "training_provider",
+    "training_mode",
+    "training_type",
+    "training_state",
+    "training_certification",
+    "agency_name",
+    "skill_areas",
+    "skill_areas_my",
+    "pillar",
+    "pillar_id",
+    "participant",
+    "applied_count",
+    "applicants",
+    "rating",
+    "summary",
+    "content",
+    "key_skill_id",
+    "pic_name",
+    "pic_email",
+    "pic_phone",
+    "tp_name",
+    "tp_email",
+    "tp_mobile",
+    "tp_poc",
+    "is_satellite_event",
+    "first_session_start_date",
+    "first_session_end_date",
+    "first_session_schedule_time",
+    "first_session_duration",
+    "first_session_course_state",
+    "first_session_course_city",
+    "trainer_names",
+    "course_sessions_json",
+    "course_trainers_json",
+    "course_venue_json",
+    "course_attachments_json",
+)
 REQUEST_TIMEOUT = 20
 MAX_BYTES = 5 * 1024 * 1024
 NTW_PAGE_MAX_WORKERS = 4
@@ -115,6 +198,20 @@ def _write_courses_csv(course_rows: list[dict]) -> None:
         writer.writeheader()
         for row in course_rows:
             writer.writerow({field: row.get(field, "") for field in writer.fieldnames})
+
+
+def _write_ntw_csv(csv_path: Path, rows: list[dict], fieldnames: tuple[str, ...]) -> None:
+    with csv_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({field: row.get(field, "") for field in writer.fieldnames})
+
+
+def _append_input_log(message: str) -> None:
+    timestamp = datetime.now().astimezone().isoformat(timespec="seconds")
+    with INPUT_LOG_PATH.open("a", encoding="utf-8") as handle:
+        handle.write(f"{timestamp} | {message}\n")
 
 
 def _normalize_whitespace(value: object) -> str:
@@ -234,6 +331,272 @@ def _first_ntw_course(response: dict) -> dict | None:
 def _fetch_ntw_course_show(course_id: str) -> dict:
     payload = {"provider": "jobseekers", "id": str(course_id)}
     return _post_json_with_retry(NTW_COURSE_SHOW_API, payload)
+
+
+def _json_cell(value: object) -> str:
+    if value in (None, "", [], {}):
+        return ""
+    return dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _first_ntw_session(course: dict | None) -> dict:
+    if not course:
+        return {}
+
+    sessions = course.get("courseSessions") or []
+    if isinstance(sessions, list) and sessions:
+        first = sessions[0]
+        if isinstance(first, dict):
+            return first
+    return {}
+
+
+def _available_seats(course: dict | None) -> str:
+    if not course:
+        return ""
+
+    participant = course.get("participant")
+    applied = course.get("appliedCount")
+
+    try:
+        participant_value = int(participant)
+        applied_value = int(applied)
+    except (TypeError, ValueError):
+        return ""
+
+    if participant_value <= 0:
+        return "Unlimited"
+
+    return str(max(participant_value - applied_value, 0))
+
+
+def _trainer_names(course: dict | None) -> str:
+    if not course:
+        return ""
+
+    names: list[str] = []
+
+    for trainer in course.get("courseTrainers") or []:
+        if not isinstance(trainer, dict):
+            continue
+        name = (
+            trainer.get("trainerName")
+            or trainer.get("name")
+            or trainer.get("fullName")
+            or trainer.get("trainer_name")
+        )
+        if name:
+            names.append(_normalize_whitespace(name))
+
+    for session in course.get("courseSessions") or []:
+        if not isinstance(session, dict):
+            continue
+        for trainer in session.get("courseSessionsTrainers") or []:
+            if not isinstance(trainer, dict):
+                continue
+            name = (
+                trainer.get("trainerName")
+                or trainer.get("name")
+                or trainer.get("fullName")
+                or trainer.get("trainer_name")
+            )
+            if name:
+                names.append(_normalize_whitespace(name))
+
+    return "; ".join(_dedupe_preserve_order(names))
+
+
+def _filtered_attachments(course: dict | None) -> list[dict]:
+    if not course:
+        return []
+
+    filtered: list[dict] = []
+    for attachment in course.get("courseAttachments") or []:
+        if not isinstance(attachment, dict):
+            continue
+        file_type = _normalize_whitespace(attachment.get("fileType", "")).lower()
+        if any(term in file_type for term in ("banner", "image", "ocr")):
+            continue
+        filtered.append(attachment)
+
+    return filtered
+
+
+def _ntw_detail_url_from_course_id(course_id: object) -> str:
+    return f"https://www.nationaltrainingweek.gov.my/courseDetails?courseId={course_id}"
+
+
+def _ntw_list_row(course: dict) -> dict:
+    session = _first_ntw_session(course)
+    course_id = course.get("id", "")
+    return {
+        "course_id": course_id,
+        "program_id": course.get("programId", ""),
+        "tp_mycoid": course.get("tpMycoid", ""),
+        "title": course.get("name", ""),
+        "training_hours": course.get("trainingHours", ""),
+        "skill_areas": course.get("skillAreas", ""),
+        "skill_areas_my": course.get("skillAreasMy", ""),
+        "pillar": course.get("pillar", ""),
+        "pillar_id": course.get("pillarId", ""),
+        "participant": course.get("participant", ""),
+        "training_type": course.get("trainingType", ""),
+        "training_state": course.get("trainingState", ""),
+        "status": course.get("status", ""),
+        "training_fee": course.get("trainingFee", ""),
+        "training_provider": course.get("trainingProvider", ""),
+        "training_mode": course.get("trainingMode", ""),
+        "agency_name": course.get("agencyName", ""),
+        "trainer_count": course.get("trainerCount", ""),
+        "rating": course.get("rating", ""),
+        "applied_count": course.get("appliedCount", ""),
+        "user_type": course.get("userType", ""),
+        "custom_rating": course.get("customRating", ""),
+        "applicants": course.get("applicants", ""),
+        "available_seats": _available_seats(course),
+        "url": _ntw_detail_url_from_course_id(course_id),
+        "course_start_date": session.get("startDate", ""),
+        "course_end_date": session.get("endDate", ""),
+        "course_schedule_time": session.get("scheduleTime", ""),
+        "course_duration": session.get("duration", ""),
+        "course_state": session.get("courseState", ""),
+        "course_city": session.get("courseCity", ""),
+    }
+
+
+def _ntw_detail_row(course: dict, source_url: str) -> dict:
+    session = _first_ntw_session(course)
+    course_id = course.get("id", "")
+    return {
+        "course_id": course_id,
+        "program_id": course.get("programId", ""),
+        "tp_mycoid": course.get("tpMycoid", ""),
+        "title": course.get("courseName", course.get("name", "")),
+        "url": source_url,
+        "training_start_date": course.get("trainingStartDate", ""),
+        "training_end_date": course.get("trainingEndDate", ""),
+        "training_fee": course.get("trainingFee", ""),
+        "training_provider": course.get("trainingProvider", ""),
+        "training_mode": course.get("trainingMode", ""),
+        "training_type": course.get("trainingType", ""),
+        "training_state": course.get("trainingState", ""),
+        "training_certification": course.get("trainingCertification", ""),
+        "agency_name": course.get("agencyName", ""),
+        "skill_areas": course.get("skillAreas", ""),
+        "skill_areas_my": course.get("skillAreasMy", ""),
+        "pillar": course.get("pillar", ""),
+        "pillar_id": course.get("pillarId", ""),
+        "participant": course.get("participant", ""),
+        "applied_count": course.get("appliedCount", ""),
+        "applicants": course.get("applicants", ""),
+        "rating": course.get("rating", ""),
+        "summary": course.get("summary", ""),
+        "content": course.get("content", ""),
+        "key_skill_id": course.get("keySkillId", ""),
+        "pic_name": course.get("picName", ""),
+        "pic_email": course.get("picEmail", ""),
+        "pic_phone": course.get("picPhone", ""),
+        "tp_name": course.get("tpName", ""),
+        "tp_email": course.get("tpEmail", ""),
+        "tp_mobile": course.get("tpMobile", ""),
+        "tp_poc": course.get("tpPoc", ""),
+        "is_satellite_event": course.get("isSatelliteEvent", ""),
+        "first_session_start_date": session.get("startDate", ""),
+        "first_session_end_date": session.get("endDate", ""),
+        "first_session_schedule_time": session.get("scheduleTime", ""),
+        "first_session_duration": session.get("duration", ""),
+        "first_session_course_state": session.get("courseState", ""),
+        "first_session_course_city": session.get("courseCity", ""),
+        "trainer_names": _trainer_names(course),
+        "course_sessions_json": _json_cell(course.get("courseSessions") or []),
+        "course_trainers_json": _json_cell(course.get("courseTrainers") or []),
+        "course_venue_json": _json_cell(course.get("courseVenue") or []),
+        "course_attachments_json": _json_cell(_filtered_attachments(course)),
+    }
+
+
+def _fetch_ntw_first_courses(limit: int) -> list[dict]:
+    payload = {
+        "provider": "jobseekers",
+        "flag": "",
+        "filter": "",
+        "sort_by": "",
+        "menu": "",
+        "page": 1,
+        "keyskill": "",
+        "mode": "",
+        "value": "",
+        "location": "",
+        "keyword": "",
+        "fromDate": "",
+        "toDate": "",
+        "coursetype": "",
+        "pillar": "",
+        "training_provider": "",
+        "is_satellite_event": 0,
+    }
+
+    collected: list[dict] = []
+    seen_ids: set[str] = set()
+    page = 1
+
+    while len(collected) < limit:
+        _, items = _fetch_ntw_page_items(page, payload)
+        _append_input_log(f"ntw list fetch page={page} count={len(items)}")
+        if not items:
+            break
+
+        for course in items:
+            if not isinstance(course, dict):
+                continue
+            course_id = course.get("id")
+            if course_id is None:
+                continue
+            course_id_str = str(course_id)
+            if course_id_str in seen_ids:
+                continue
+            seen_ids.add(course_id_str)
+            collected.append(course)
+            if len(collected) >= limit:
+                break
+
+        page += 1
+
+    return collected[:limit]
+
+
+def export_ntw_summary_csvs(limit: int = NTW_EXPORT_LIMIT) -> None:
+    _append_input_log("instruction: scrape the first 16 NTW course cards into list1.csv")
+    _append_input_log("instruction: fetch the first NTW course detail into class1.csv")
+    _append_input_log("instruction: keep a timestamped action log in input.log")
+
+    courses = _fetch_ntw_first_courses(limit)
+    list_rows = [_ntw_list_row(course) for course in courses]
+    _write_ntw_csv(LIST1_CSV_PATH, list_rows, NTW_LIST1_FIELDS)
+    _append_input_log(f"wrote list1.csv rows={len(list_rows)}")
+
+    if not courses:
+        _write_ntw_csv(CLASS1_CSV_PATH, [], NTW_CLASS1_FIELDS)
+        _append_input_log("wrote class1.csv rows=0")
+        return
+
+    first_course = courses[0]
+    course_id = first_course.get("id", "")
+    detail_url = _ntw_detail_url_from_course_id(course_id)
+    detail_response = _fetch_ntw_course_show(str(course_id))
+    detail_course = _first_ntw_course(detail_response)
+
+    if detail_course is None:
+        class_rows: list[dict] = []
+    else:
+        class_rows = [_ntw_detail_row(detail_course, detail_url)]
+
+    _write_ntw_csv(CLASS1_CSV_PATH, class_rows, NTW_CLASS1_FIELDS)
+    if detail_course is None:
+        _append_input_log(f"course detail missing for course_id={course_id}")
+        _append_input_log("wrote class1.csv rows=0")
+    else:
+        _append_input_log(f"wrote class1.csv rows=1 course_id={course_id}")
 
 
 def _read_link_rows() -> list[dict]:
@@ -638,16 +1001,25 @@ def main() -> None:
 
 
 def cli() -> None:
-    parser = argparse.ArgumentParser(description="Run the link extractor server or export course.csv from link.csv.")
+    parser = argparse.ArgumentParser(description="Run the link extractor server or export course CSVs from NTW data.")
     parser.add_argument(
         "--export-courses",
         action="store_true",
         help="Read link.csv, fetch course details, and write course.csv.",
     )
+    parser.add_argument(
+        "--export-ntw",
+        action="store_true",
+        help="Fetch the first 16 NTW course cards and the first course detail, then write list1.csv and class1.csv.",
+    )
     args = parser.parse_args()
 
     if args.export_courses:
         export_course_csv_from_link_csv()
+        return
+
+    if args.export_ntw:
+        export_ntw_summary_csvs()
         return
 
     main()

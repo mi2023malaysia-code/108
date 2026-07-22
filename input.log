@@ -1,0 +1,7 @@
+2026-07-22T16:42:24+08:00 | instruction: scrape the first 16 NTW course cards into list1.csv
+2026-07-22T16:42:24+08:00 | instruction: fetch the first NTW course detail into class1.csv
+2026-07-22T16:42:24+08:00 | instruction: keep a timestamped action log in input.log
+2026-07-22T16:42:26+08:00 | ntw list fetch page=1 count=12
+2026-07-22T16:42:28+08:00 | ntw list fetch page=2 count=12
+2026-07-22T16:42:28+08:00 | wrote list1.csv rows=16
+2026-07-22T16:42:28+08:00 | wrote class1.csv rows=1 course_id=29149
